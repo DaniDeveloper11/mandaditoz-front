@@ -90,5 +90,8 @@ const completo = computed(() => faltantes.value.length === 0)
       </span>
     </div>
 
+    <!-- Extra opcional al pie (p. ej. la invitación a una iniciativa en la edición) -->
+    <slot />
+
   </div>
 </template>

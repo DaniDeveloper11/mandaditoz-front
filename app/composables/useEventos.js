@@ -30,18 +30,30 @@ const POPULATE = {
  * re-evalúa solo y useFetch no entra en bucle— y si el timestamp formara parte
  * de la key, cada request sería un cache miss.
  */
-export function queryEventos({ citySlug, pasados = false, pagina = 1, porPagina = EVENTOS_PAGE_SIZE, soloConteo = false }) {
+export function queryEventos({ citySlug, citySlugs, pasados = false, pagina = 1, porPagina = EVENTOS_PAGE_SIZE, soloConteo = false }) {
   const ahora = new Date().toISOString()
   const ciudad = String(citySlug ?? '').toLowerCase()
 
+  // `citySlugs` (varios municipios) lo usa la página de una iniciativa de zona:
+  // los eventos de todos sus municipios, más los regionales, igual que la
+  // cartelera de un solo municipio.
+  const varias = Array.isArray(citySlugs)
+    ? citySlugs.map(c => String(c).toLowerCase()).filter(Boolean)
+    : null
+
   // `jalisco` es el slug reservado de los negocios sin ciudad, no un municipio:
   // su cartelera son los eventos regionales. Mismo criterio que [city]/index.vue.
-  const filtroCiudad = ciudad === FALLBACK_CITY_SLUG
-    ? { 'filters[visibleInAllCities][$eq]': true }
-    : {
-        'filters[$and][0][$or][0][city][slug][$eq]': ciudad,
+  const filtroCiudad = varias
+    ? {
+        ...Object.fromEntries(varias.map((c, i) => [`filters[$and][0][$or][0][city][slug][$in][${i}]`, c])),
         'filters[$and][0][$or][1][visibleInAllCities][$eq]': true,
       }
+    : ciudad === FALLBACK_CITY_SLUG
+      ? { 'filters[visibleInAllCities][$eq]': true }
+      : {
+          'filters[$and][0][$or][0][city][slug][$eq]': ciudad,
+          'filters[$and][0][$or][1][visibleInAllCities][$eq]': true,
+        }
 
   return {
     ...filtroCiudad,

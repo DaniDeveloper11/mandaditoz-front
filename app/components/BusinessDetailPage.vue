@@ -808,6 +808,12 @@ async function onReviewSaved() {
                     <Check class="w-3 h-3" />
                     Verificado
                   </span>
+                  <!-- Iniciativas de zona (Conecta Valles...): campo calculado del backend. -->
+                  <IniciativaInsignias
+                    v-if="negocio.initiatives?.length"
+                    :iniciativas="negocio.initiatives"
+                    :sobre-claro="heroOnLight"
+                  />
                 </div>
 
                 <p v-if="negocio.shortDescription" :class="['text-sm mt-2 leading-snug max-w-xl transition-colors duration-1000', heroTheme.tagline]">

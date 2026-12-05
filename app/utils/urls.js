@@ -5,6 +5,21 @@
 export const FALLBACK_CITY_SLUG = 'jalisco'
 
 /**
+ * Iniciativas de zona que tienen página propia en `app/pages/<slug>/`. Abrir una
+ * zona nueva = copiar `pages/conecta-valles/` con otro slug y agregarlo aquí (y en
+ * el espejo de server/api/__sitemap__/urls.js). El contenido sale del panel.
+ */
+export const INITIATIVE_PAGES = ['conecta-valles']
+
+export function initiativeUrl(slug) {
+  return `/${slug}`
+}
+
+export function initiativeTermsUrl(slug) {
+  return `/${slug}/terminos`
+}
+
+/**
  * Rutas top-level estáticas que NO deben tratarse como slug de ciudad.
  * Si una ciudad de Strapi tuviera uno de estos slugs por accidente, la
  * validación en /[city]/[slug].vue devolvería 404 y no rompería la ruta estática.
@@ -13,6 +28,9 @@ export const RESERVED_TOP_LEVEL_PATHS = new Set([
   'about', 'categorias', 'contacto', 'cuenta', 'how-to-work', 'instalar',
   'list', 'login', 'mis-negocios', 'negocios', 'privacidad',
   'reclamar', 'reset-password', 'terminos', FALLBACK_CITY_SLUG,
+  // Páginas de iniciativas de zona (pages/<slug>/index.vue). El backend ya
+  // impide crear un municipio con estos slugs; esto cubre el lado del front.
+  ...INITIATIVE_PAGES,
 ])
 
 /**

@@ -27,6 +27,7 @@
     "@nuxtjs/sitemap": "^8.3.4",
     "@pinia/nuxt": "^0.10.0",
     "@vueuse/nuxt": "^13.3.0",
+    "leaflet": "^1.9.4",
     "nuxt": "^3.17.3",
     "pinia": "^3.0.2",
     "qrcode": "^1.5.4",

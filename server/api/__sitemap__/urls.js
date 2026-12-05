@@ -5,6 +5,7 @@
  *   - /[city]/[business-slug]        (todos los negocios publicados)
  *   - /[city]/eventos                (cartelera, una por ciudad activa)
  *   - /[city]/eventos/[slug]         (eventos y avisos publicados)
+ *   - /conecta-valles (+ /terminos)  (iniciativas de zona con página, publicadas)
  *
  * Se consume desde nuxt.config.ts:
  *   sitemap: { sources: ['/api/__sitemap__/urls'] }
@@ -18,6 +19,10 @@ const FALLBACK_CITY_SLUG = 'jalisco'
 // con uno de estos slugs es inalcanzable —la ruta estática le gana al dispatcher
 // [city]/[slug].vue—, así que mandar su URL a Google apuntaría a la cartelera.
 const RESERVED_CITY_SUB_PATHS = new Set(['eventos'])
+
+// Espejo de INITIATIVE_PAGES en app/utils/urls.js: iniciativas de zona con
+// página propia en app/pages/<slug>/.
+const INITIATIVE_PAGES = ['conecta-valles']
 
 async function fetchAllPages(apiBase, endpoint, extraQuery = {}) {
   const out = []
@@ -61,6 +66,23 @@ export default defineEventHandler(async () => {
           changefreq: 'daily',
           priority: 0.9,
         })
+      }
+    }
+
+    // Iniciativas de zona (Conecta Valles): solo las que tienen página Y están
+    // publicadas — la API no devuelve borradores, así que una iniciativa todavía
+    // en captura no se manda a Google. Los términos solo si ya existen. Un fallo
+    // aquí no debe tumbar el resto del sitemap.
+    const iniciativas = await fetchAllPages(apiBase, '/initiatives', {
+      'fields[0]': 'slug',
+      'fields[1]': 'updatedAt',
+      'fields[2]': 'termsVersion',
+    }).catch(() => [])
+    for (const ini of iniciativas) {
+      if (!ini?.slug || !INITIATIVE_PAGES.includes(ini.slug)) continue
+      urls.push({ loc: `/${ini.slug}`, lastmod: ini.updatedAt ?? undefined, changefreq: 'weekly', priority: 0.85 })
+      if (ini.termsVersion) {
+        urls.push({ loc: `/${ini.slug}/terminos`, lastmod: ini.updatedAt ?? undefined, changefreq: 'monthly', priority: 0.3 })
       }
     }
 

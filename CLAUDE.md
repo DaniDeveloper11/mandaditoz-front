@@ -241,6 +241,78 @@ etiquetas escritas, o importar el componente y pasar la referencia.
 donde un evento regional haría que `/municipioinventado/eventos/[slug]` respondiera 200. Un
 soft-404 (200 con página vacía) es, para Google, una página válida y sin contenido.
 
+## Iniciativas de zona (Conecta Valles)
+
+Cara pública y flujo del dueño de `initiative`, `initiative-membership` y `attraction` del
+backend (ver `backend/CLAUDE.md` → "Iniciativas de zona"). La captura es del panel admin.
+
+| Ruta / lugar | Archivo |
+|---|---|
+| `/conecta-valles` | `pages/conecta-valles/index.vue` → `<IniciativaPagina slug="conecta-valles">` |
+| `/conecta-valles/terminos` | `pages/conecta-valles/terminos.vue` → `<IniciativaTerminos>` |
+| Insignia en la ficha | `<IniciativaInsignias>` dentro de `BusinessDetailPage.vue` |
+| "Mis negocios" | `<IniciativaEstadoNegocio>` en cada tarjeta + `<IniciativaUnirseModal>` |
+
+Piezas: `composables/useInitiatives.js`, `mapIniciativa()`/`mapAtractivo()` en
+`utils/strapi.js`, `INITIATIVE_PAGES`/`initiativeUrl()` en `utils/urls.js`.
+
+- **Las páginas son delgadas a propósito.** Abrir otra zona = copiar `pages/conecta-valles/`
+  con otro slug, agregarlo a `INITIATIVE_PAGES` (`utils/urls.js`, que también lo mete en
+  `RESERVED_TOP_LEVEL_PATHS`) y a su espejo en `server/api/__sitemap__/urls.js`. El backend
+  ya impide crear un municipio con el slug de una iniciativa. Iniciativa inexistente o en
+  borrador → 404 (la API solo devuelve publicadas).
+- **`initiatives` en `mapNegocio()`**: es un campo calculado del backend que solo llega en la
+  ficha (`find` con `filters[slug][$eq]` y sin `fields`). Si `mapNegocio` no lo copiara, la
+  insignia nunca aparecería: el mapper arma el objeto campo por campo.
+- **Richtext sin `v-html`.** `description` y `termsText` (markdown que provee el aliado) pasan
+  por `<IniciativaTexto>`, que reconoce lo básico (títulos, listas, párrafos, negritas) y lo
+  arma con elementos de Vue: un `<script>` pegado sale como texto. Si algún día se usa
+  `marked` + `DOMPurify`, el cambio vive solo en ese componente.
+- **Filtros de `/members`**: solo `?city=&category=` por slug (el backend ignora
+  `filters[...]`). Las opciones salen de `meta.cities` y `meta.categories`. El total de la
+  primera carga decide si se pinta la sección, para que un filtro sin resultados no la borre.
+- **Eventos de la zona**: `queryEventos({ citySlugs: [...] })` acepta varios municipios.
+- **Medición para aliados**: al hacer clic en una tarjeta de la iniciativa,
+  `recordarOrigenVisita()` (`useBusinessEvents.js`) anota en `sessionStorage` el origen
+  (`initiative:conecta-valles`) de ESE negocio, y `track()` lo manda como `source` en sus
+  vistas y clics. No va en la URL (un `?ref=` duplicaría URLs para SEO). Límite: el backend
+  descarta el mismo evento de la misma sesión en 30 min, así que si el visitante ya había
+  abierto esa ficha, la visita desde la iniciativa no se cuenta.
+- **"Mis negocios"** pide `GET /initiative-memberships/mine` aparte (solo en el cliente) y lo
+  cruza por `documentId`. El checklist del modal reusa `BusinessChecklist` y cada requisito
+  lleva a `/negocios/:slug/edit?seccion=<id>` (la edición acepta `?seccion=`).
+  **La ubicación en el mapa la captura el dueño** en Editar → Contacto con
+  `<BusinessUbicacion>` (Leaflet + teselas de OpenStreetMap, sin API key): toca el mapa,
+  arrastra el pin o usa "Usar mi ubicación" (GPS del navegador). Leaflet se importa en
+  `onMounted` y va dentro de `<ClientOnly>` porque toca `window`. El pin es un `divIcon`
+  con SVG: los PNG de Leaflet se pierden al empaquetar. Sin pin, el mapa abre en Etzatlán
+  (la API pública no expone el `geo` del municipio: `populate[geo]` en `/cities` da 400).
+  En la app Android el GPS necesita permisos de ubicación en el `AndroidManifest`, que hoy
+  no están: ahí solo funciona tocar el mapa.
+  Con "Usar mi ubicación" la edición llena la dirección (`utils/geocodificar.js`,
+  geocodificación inversa con Nominatim de OSM, sin key; su política: máx. 1 consulta/s,
+  por eso solo se llama al tocar el botón, nunca al arrastrar el pin). Llena solo los
+  campos vacíos; si el dueño ya escribió algo distinto, muestra lo encontrado con
+  "Usar esta dirección". El municipio solo se elige si coincide (sin acentos) con uno de
+  `cityStore.cities`. En México OSM rara vez trae número o colonia.
+- **Invitación en la edición** (`/negocios/:slug/edit`): dentro de `<BusinessChecklist>`
+  (por su slot) aparece "Tu negocio ya puede unirse a …" solo si `/mine` dice que cumple
+  TODOS los requisitos de la iniciativa, es elegible y no tiene adhesión vigente (o fue
+  rechazada/retirada y ya pasaron las 24 h). Los requisitos los calcula el backend sobre lo
+  guardado, por eso `handleSave` vuelve a pedir `/mine`. Abre el mismo
+  `<IniciativaUnirseModal>` de "Mis negocios". Ojo: la barra de la ficha y los requisitos
+  de la iniciativa son listas distintas (la ficha pide WhatsApp y formas de pago; la
+  iniciativa, 3 fotos aprobadas).
+- **"Sin cambios"** en el botón de guardar del layout `editor`: la edición compara
+  `buildPayload()` con el de la última carga (`editorMeta.dirty`). El botón sigue activo;
+  solo cambia el texto.
+- **Errores del modal**: `TERMS_OUTDATED` recarga `mine` y vuelve a apuntar el modal a la
+  versión nueva sin cerrarlo (y desmarca la casilla); `REAPPLY_COOLDOWN`, `NOT_ELIGIBLE` y
+  `MEMBERSHIP_EXISTS` tienen su mensaje en `mensajeErrorIniciativa()`.
+- **El modal guarda una copia del último objetivo** (`actual`): el padre lo pone en `null` al
+  cerrar, pero la animación de salida sigue pintando el panel; sin la copia, Headless UI
+  falla con "Passing props on template".
+
 ## Hidratación y páginas del dueño
 
 - **"Abierto/Cerrado" se pinta con `useAbiertoAhora()`**, nunca con un campo del

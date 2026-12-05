@@ -7,6 +7,7 @@ import {
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
 import { getCategoriaConfig } from '~/utils/categorias'
 import { businessUrl } from '~/utils/urls'
+import { useMisIniciativas } from '~/composables/useInitiatives'
 
 // middleware 'auth' y no un router.replace en onMounted: el servidor ya no
 // pinta la página un instante antes de mandar a /login.
@@ -18,6 +19,49 @@ const config = useRuntimeConfig()
 const apiBase = config.public.apiBase
 
 const { negocios, publishedCount, publishedLimit, canPublishMore, pending, error, refresh } = useMisNegocios()
+
+// Iniciativas de zona (Conecta Valles): estado de cada negocio, requisitos y
+// adhesión, en una sola llamada aparte. Se cruza por documentId del negocio.
+const {
+  porNegocio: iniciativasPorNegocio,
+  refresh: refreshIniciativas,
+  unirse,
+  salir,
+} = useMisIniciativas()
+
+const objetivoIniciativa = ref(null)
+const saliendoDe = ref(null)
+const errorIniciativa = ref('')
+
+function abrirUnirse(negocio, item) {
+  const entrada = iniciativasPorNegocio.value[negocio.documentId]
+  if (!entrada) return
+  objetivoIniciativa.value = { negocio: entrada.business, requisitos: entrada.requirements, item }
+}
+
+// Tras TERMS_OUTDATED: recarga y vuelve a apuntar el modal a los datos nuevos
+// (con la versión vigente de los términos), sin cerrarlo.
+async function recargarObjetivo() {
+  const actual = objetivoIniciativa.value
+  await refreshIniciativas()
+  if (!actual) return
+  const entrada = iniciativasPorNegocio.value[actual.negocio.documentId]
+  const item = entrada?.initiatives?.find(i => i.initiative.slug === actual.item.initiative.slug)
+  if (entrada && item) objetivoIniciativa.value = { negocio: entrada.business, requisitos: entrada.requirements, item }
+}
+
+async function salirDeIniciativa(item) {
+  saliendoDe.value = item.membership.documentId
+  errorIniciativa.value = ''
+  try {
+    await salir(item.membership.documentId)
+  } catch (e) {
+    errorIniciativa.value = e?.data?.error?.message || 'No pudimos procesar tu salida. Intenta de nuevo.'
+  } finally {
+    saliendoDe.value = null
+    await refreshIniciativas()
+  }
+}
 
 const archiveTarget = ref(null)
 const archiving = ref(false)
@@ -204,6 +248,11 @@ useSeoMeta({ title: 'Mis negocios | Mandaditoz' })
           </div>
         </div>
 
+        <p
+          v-if="errorIniciativa"
+          class="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3"
+        >{{ errorIniciativa }}</p>
+
         <!-- Grid de negocios -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div
@@ -313,6 +362,15 @@ useSeoMeta({ title: 'Mis negocios | Mandaditoz' })
                 <span class="line-clamp-1">{{ negocio.address }}</span>
               </div>
 
+              <!-- Iniciativas de zona (Conecta Valles) -->
+              <IniciativaEstadoNegocio
+                v-if="iniciativasPorNegocio[negocio.documentId]"
+                :entrada="iniciativasPorNegocio[negocio.documentId]"
+                :saliendo="saliendoDe"
+                @unirse="item => abrirUnirse(negocio, item)"
+                @salir="salirDeIniciativa"
+              />
+
               <!-- Actions -->
               <div class="flex items-center gap-2 mt-5 pt-4 border-t border-gray-100">
                 <NuxtLink
@@ -389,6 +447,15 @@ useSeoMeta({ title: 'Mis negocios | Mandaditoz' })
       </template>
 
     </div>
+
+    <!-- Modal: unirse a una iniciativa de zona -->
+    <IniciativaUnirseModal
+      :objetivo="objetivoIniciativa"
+      :unirse="unirse"
+      @cerrar="objetivoIniciativa = null"
+      @hecho="refreshIniciativas()"
+      @recargar="recargarObjetivo"
+    />
 
     <!-- Modal: confirmar archivado -->
     <TransitionRoot as="template" :show="archiveTarget !== null">

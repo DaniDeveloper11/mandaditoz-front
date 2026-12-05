@@ -10,8 +10,17 @@ const editorMeta = useState('editorMeta', () => ({
   isPublished: false,
   lastUpdated: null,
   saving: false,
+  // false = el formulario es igual a lo guardado (el botón dice "Sin cambios");
+  // null = la página no lo sabe (se muestra "Guardar cambios").
+  dirty: null,
   onSave: null,
 }))
+
+const textoGuardar = computed(() => {
+  if (editorMeta.value.saving) return { largo: 'Guardando…', corto: 'Guardando' }
+  if (editorMeta.value.dirty === false) return { largo: 'Sin cambios', corto: 'Sin cambios' }
+  return { largo: 'Guardar cambios', corto: 'Guardar' }
+})
 
 const lastUpdatedLabel = computed(() => {
   if (!editorMeta.value.lastUpdated) return null
@@ -111,8 +120,8 @@ function handleSave() {
         >
           <Loader2 v-if="editorMeta.saving" class="w-3.5 h-3.5 animate-spin" />
           <Check v-else class="w-3.5 h-3.5" />
-          <span class="hidden sm:inline">{{ editorMeta.saving ? 'Guardando…' : 'Guardar cambios' }}</span>
-          <span class="sm:hidden">{{ editorMeta.saving ? 'Guardando' : 'Guardar' }}</span>
+          <span class="hidden sm:inline">{{ textoGuardar.largo }}</span>
+          <span class="sm:hidden">{{ textoGuardar.corto }}</span>
         </button>
       </div>
 

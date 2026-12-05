@@ -3,12 +3,14 @@ import {
   LayoutList, Phone, Clock, Image as ImageIcon,
   Share2, Star, X, Pencil, ChevronDown, MapPin, Globe, Info, Plus, PlusCircle, Check,
   FileText, UploadCloud, Menu as MenuIcon,
-  CreditCard, Banknote, ArrowLeftRight, Wallet, QrCode, UtensilsCrossed, ArrowRight,
+  CreditCard, Banknote, ArrowLeftRight, Wallet, QrCode, UtensilsCrossed, ArrowRight, Sparkles,
 } from '@lucide/vue'
 import {
   Combobox, ComboboxInput, ComboboxButton, ComboboxOptions, ComboboxOption,
 } from '@headlessui/vue'
 import { businessUrl } from '~/utils/urls'
+import { direccionDeCoordenadas, normalizarNombre } from '~/utils/geocodificar'
+import { useMisIniciativas } from '~/composables/useInitiatives'
 
 // Sin `middleware: 'auth'` cualquiera, con o sin sesión, veía el editor
 // completo de cualquier negocio (el guardado sí lo bloqueaba el backend).
@@ -41,7 +43,10 @@ const editorMeta = useState('editorMeta', () => ({
   onSave: null,
 }))
 
-const activeSection = ref('informacion')
+// `?seccion=fotos` abre directo esa sección (lo usa el checklist de requisitos
+// de las iniciativas en "Mis negocios"). Un valor desconocido cae a información.
+const SECCIONES_VALIDAS = ['informacion', 'contacto', 'horario', 'fotos', 'menu', 'pago', 'redes', 'estado']
+const activeSection = ref(SECCIONES_VALIDAS.includes(route.query.seccion) ? route.query.seccion : 'informacion')
 
 const qrOpen = ref(false)
 
@@ -96,6 +101,8 @@ const form = reactive({
   cityDocumentId: null,
   estado: 'Jalisco',
   website: '',
+  // Ubicación en el mapa: { lat, lng } | null
+  geo: null,
   // Horario (array plano; múltiples franjas por día)
   hours: DAY_ORDER.map(day => ({
     documentId: null,
@@ -165,6 +172,9 @@ watch(negocio, (val) => {
   form.cityDocumentId   = val.city?.documentId ?? cityStore.activeCity?.documentId ?? null
   form.estado           = 'Jalisco'
   form.website          = val.website ?? ''
+  form.geo              = val.geo?.lat != null && val.geo?.lng != null
+    ? { lat: Number(val.geo.lat), lng: Number(val.geo.lng) }
+    : null
 
   const slotsByDay = {}
   ;(val.hours ?? []).forEach((h) => {
@@ -250,6 +260,9 @@ watch(negocio, (val) => {
   // El pie decía "Sin cambios guardados" hasta guardar en esta sesión, aunque
   // el negocio se hubiera editado ayer: se arranca con la fecha real.
   editorMeta.value.lastUpdated = rawNegocio.value?.updatedAt ?? null
+  // En nextTick: con `immediate` este watch corre antes de que se declaren
+  // los refs que usa buildPayload().
+  nextTick(() => { huellaGuardada.value = huella() })
 }, { immediate: true })
 
 // ── Información básica helpers ──
@@ -282,11 +295,6 @@ const selectedCity = computed(() =>
 const selectedCityName = computed(() =>
   selectedCity.value?.name ?? cityStore.activeCityName
 )
-const mapAddressLabel = computed(() => {
-  const linea = [form.calle, form.numero].filter(Boolean).join(' ')
-  return [linea, form.colonia, selectedCityName.value, form.estado].filter(Boolean).join(' — ')
-})
-
 // ── Horario helpers ──
 const hoursByDay = computed(() => {
   const map = Object.fromEntries(DAY_ORDER.map(d => [d, []]))
@@ -575,6 +583,22 @@ watch(loading, (val) => {
   editorMeta.value.saving = val
 })
 
+// ¿Hay algo sin guardar? Se compara lo que se mandaría al guardar con lo que
+// se mandaría justo después de cargar. `rawText` se ignora: depende del nombre
+// del municipio, que llega después y no es un cambio del dueño. Los archivos
+// nuevos (logo, fotos, menú) cuentan por nombre y tamaño.
+const huellaGuardada = ref(null)
+function huella() {
+  return JSON.stringify(buildPayload(), (k, v) => {
+    if (k === 'rawText') return undefined
+    if (import.meta.client && v instanceof File) return `archivo:${v.name}:${v.size}`
+    return v
+  })
+}
+const hayCambios = computed(() => huellaGuardada.value === null ? null : huella() !== huellaGuardada.value)
+watch(hayCambios, (v) => { editorMeta.value.dirty = v }, { immediate: true })
+onBeforeUnmount(() => { editorMeta.value.dirty = null })
+
 function buildPayload() {
   const fbHandle = extractSocialHandle(form.social.facebook,  'facebook.com/')
   const igHandle = extractSocialHandle(form.social.instagram, 'instagram.com/')
@@ -633,6 +657,7 @@ function buildPayload() {
     category: form.categoryId ?? null,
     city: form.cityDocumentId ?? null,
     address,
+    geo: form.geo ? { lat: form.geo.lat, lng: form.geo.lng } : null,
     phones,
     hours: {
       current: DAY_ORDER.flatMap(day =>
@@ -695,6 +720,8 @@ async function handleSave() {
     editorMeta.value.isPublished  = form.visibility.isPublished
     editorMeta.value.name         = form.name
     await refreshNegocio()
+    // Los requisitos de la iniciativa se calculan sobre lo guardado.
+    refreshIniciativas()
   } catch {
     // saveError y editorMeta.saving son gestionados por useNegocioEdit
   }
@@ -762,7 +789,119 @@ const checklist = computed(() => [
     section: 'pago',
     done: form.paymentMethods.length > 0,
   },
+  {
+    id: 'ubicacion',
+    label: 'Ubicación en el mapa',
+    hint: 'Para que lleguen a tu local con un toque.',
+    section: 'contacto',
+    done: !!form.geo,
+  },
 ])
+
+// ── Dirección desde "Usar mi ubicación" ──
+// Los campos vacíos se llenan solos; si el dueño ya escribió algo distinto no
+// se pisa: se le muestra lo encontrado con un botón para usarlo.
+const buscandoDireccion = ref(false)
+const avisoDireccion = ref('')
+const direccionSugerida = ref(null)
+
+function camposDeDireccion(dir) {
+  const ciudad = [dir.municipio, dir.municipioAlterno]
+    .map(normalizarNombre)
+    .filter(Boolean)
+    .map(n => cityStore.cities.find(c => normalizarNombre(c.name) === n))
+    .find(Boolean)
+  const estado = ESTADOS_MX.find(e => normalizarNombre(e) === normalizarNombre(dir.estado))
+  return {
+    calle: dir.calle || null,
+    numero: dir.numero || null,
+    colonia: dir.colonia || null,
+    cityDocumentId: ciudad?.documentId ?? null,
+    estado: estado ?? null,
+  }
+}
+
+function textoDireccion(campos) {
+  const ciudad = cityStore.cities.find(c => c.documentId === campos.cityDocumentId)?.name
+  return [[campos.calle, campos.numero].filter(Boolean).join(' '), campos.colonia, ciudad, campos.estado]
+    .filter(Boolean).join(', ')
+}
+
+async function alUsarGps({ lat, lng }) {
+  avisoDireccion.value = ''
+  direccionSugerida.value = null
+  buscandoDireccion.value = true
+  const dir = await direccionDeCoordenadas(lat, lng)
+  buscandoDireccion.value = false
+  if (!dir) {
+    avisoDireccion.value = 'No encontramos la dirección de ese punto. Escríbela a mano.'
+    return
+  }
+  const campos = camposDeDireccion(dir)
+  let llenados = 0
+  let distintos = 0
+  for (const [k, v] of Object.entries(campos)) {
+    if (!v) continue
+    const actual = form[k]
+    // municipio y estado siempre traen valor: cuentan como vacíos si no cambian nada.
+    if (!actual || (typeof actual === 'string' && !actual.trim())) {
+      form[k] = v
+      llenados++
+    } else if (normalizarNombre(actual) !== normalizarNombre(v)) {
+      distintos++
+    }
+  }
+  if (distintos) direccionSugerida.value = campos
+  else if (llenados) avisoDireccion.value = 'Llenamos tu dirección con tu ubicación. Revisa que esté bien.'
+}
+
+function usarDireccionSugerida() {
+  for (const [k, v] of Object.entries(direccionSugerida.value ?? {})) {
+    if (v) form[k] = v
+  }
+  direccionSugerida.value = null
+  avisoDireccion.value = 'Listo, cambiamos tu dirección. Revisa que esté bien.'
+}
+
+// ── Invitación a la iniciativa de su municipio ──
+// Solo cuando el negocio ya cumple TODOS los requisitos (calculados por el
+// backend sobre lo guardado) y no tiene una solicitud o adhesión vigente.
+const {
+  porNegocio: iniciativasPorNegocio,
+  refresh: refreshIniciativas,
+  unirse,
+} = useMisIniciativas()
+
+const entradaIniciativa = computed(() =>
+  negocio.value?.documentId ? iniciativasPorNegocio.value[negocio.value.documentId] ?? null : null,
+)
+const invitacion = computed(() => {
+  const entrada = entradaIniciativa.value
+  if (!entrada || !(entrada.requirements ?? []).every(r => r.ok)) return null
+  const item = (entrada.initiatives ?? []).find((i) => {
+    if (!i.eligible) return false
+    const m = i.membership
+    if (!m) return true
+    if (!['rejected', 'withdrawn'].includes(m.membershipStatus)) return false
+    return !m.canReapplyAt || new Date(m.canReapplyAt).getTime() <= Date.now()
+  })
+  return item ? { entrada, item } : null
+})
+
+const objetivoIniciativa = ref(null)
+function abrirUnirse() {
+  const inv = invitacion.value
+  if (inv) objetivoIniciativa.value = { negocio: inv.entrada.business, requisitos: inv.entrada.requirements, item: inv.item }
+}
+// Tras TERMS_OUTDATED: recarga y vuelve a apuntar el modal a la versión nueva.
+async function recargarObjetivo() {
+  const actual = objetivoIniciativa.value
+  await refreshIniciativas()
+  if (!actual) return
+  const entrada = entradaIniciativa.value
+  const item = entrada?.initiatives?.find(i => i.initiative.slug === actual.item.initiative.slug)
+  if (entrada && item) objetivoIniciativa.value = { negocio: entrada.business, requisitos: entrada.requirements, item }
+}
 
 function irASeccion(id) {
   activeSection.value = id
@@ -799,7 +938,43 @@ function irASeccion(id) {
     </div>
 
     <!-- Qué le falta a la ficha -->
-    <BusinessChecklist :items="checklist" @ir="irASeccion" />
+    <BusinessChecklist :items="checklist" @ir="irASeccion">
+      <div
+        v-if="invitacion"
+        class="mt-4 flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-brand-primary/25 bg-brand-primary/5 px-4 py-3"
+      >
+        <div class="flex items-start gap-3 flex-1 min-w-0">
+          <img
+            v-if="invitacion.item.initiative.logo?.url"
+            :src="invitacion.item.initiative.logo.url"
+            :alt="invitacion.item.initiative.name"
+            class="w-9 h-9 rounded-lg object-contain bg-white shrink-0"
+          />
+          <div v-else class="w-9 h-9 rounded-lg bg-white flex items-center justify-center shrink-0">
+            <Sparkles class="w-4 h-4 text-brand-primary" />
+          </div>
+          <div class="min-w-0">
+            <p class="font-semibold text-sm text-brand-text">
+              Tu negocio ya puede unirse a {{ invitacion.item.initiative.name }}
+            </p>
+            <p class="text-xs text-brand-azulgris mt-0.5">
+              {{ invitacion.item.initiative.tagline || 'Cumples todos los requisitos. Únete y aparece en su página.' }}
+            </p>
+          </div>
+        </div>
+        <button type="button" class="btn-primary !py-2 text-sm shrink-0" @click="abrirUnirse">
+          Unirme
+        </button>
+      </div>
+    </BusinessChecklist>
+
+    <IniciativaUnirseModal
+      :objetivo="objetivoIniciativa"
+      :unirse="unirse"
+      @cerrar="objetivoIniciativa = null"
+      @hecho="refreshIniciativas()"
+      @recargar="recargarObjetivo"
+    />
 
     <div class="flex flex-col lg:flex-row gap-6 lg:gap-8 lg:items-start">
 
@@ -1081,16 +1256,34 @@ function irASeccion(id) {
               <input v-model="form.website" type="url" placeholder="https://mipagina.com" class="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-brand-text placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition" />
             </div>
 
-            <!-- Mapa placeholder -->
+            <!-- Ubicación en el mapa -->
             <div>
               <label class="block text-[10px] font-bold tracking-widest uppercase text-gray-400 mb-1.5">Ubicación en el mapa</label>
-              <div class="rounded-xl bg-slate-100 border border-slate-200 flex flex-col items-center justify-center py-10 gap-2">
-                <MapPin class="w-7 h-7 text-slate-400" />
-                <p class="font-semibold text-brand-text text-sm">{{ mapAddressLabel || 'Sin dirección' }}</p>
-                <button type="button" class="text-brand-primary text-sm font-semibold hover:underline mt-1">
-                  Mover marcador en el mapa →
-                </button>
+              <ClientOnly>
+                <BusinessUbicacion v-model="form.geo" @gps="alUsarGps" />
+                <template #fallback>
+                  <div class="h-72 rounded-xl bg-slate-100 border border-slate-200" />
+                </template>
+              </ClientOnly>
+              <p v-if="buscandoDireccion" class="flex items-center gap-1.5 text-xs text-brand-azulgris mt-2">
+                <span class="w-3 h-3 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
+                Buscando la dirección de tu ubicación…
+              </p>
+              <div v-else-if="direccionSugerida" class="mt-3 rounded-xl border border-brand-primary/30 bg-brand-primary/5 px-4 py-3 text-sm">
+                <p class="text-brand-text">
+                  Tu ubicación corresponde a <span class="font-semibold">{{ textoDireccion(direccionSugerida) }}</span>.
+                  Es distinta de la dirección que escribiste arriba.
+                </p>
+                <div class="flex flex-wrap gap-4 mt-2">
+                  <button type="button" class="text-brand-primary font-semibold hover:underline" @click="usarDireccionSugerida">
+                    Usar esta dirección
+                  </button>
+                  <button type="button" class="text-brand-azulgris hover:text-brand-text" @click="direccionSugerida = null">
+                    Dejar la mía
+                  </button>
+                </div>
               </div>
+              <p v-else-if="avisoDireccion" class="text-xs text-emerald-700 mt-2">{{ avisoDireccion }}</p>
             </div>
 
           </template>

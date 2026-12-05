@@ -481,7 +481,65 @@ export function mapNegocio(item) {
     menuPdf,
     menuImages,
     menuSections,
+    // Campo calculado por el backend (insignias de Conecta Valles y demás). Solo
+    // llega en la ficha: `business.find` lo agrega cuando la consulta filtra por
+    // `filters[slug][$eq]`. Solo iniciativas publicadas donde el negocio está activo.
+    initiatives: (item.initiatives ?? []).map(i => ({
+      slug: i.slug,
+      name: i.name,
+      logo: i.logo ? mapMedia(i.logo) : null,
+    })),
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
+  }
+}
+
+/**
+ * Iniciativa de zona (Conecta Valles). La API ya solo devuelve publicadas.
+ * `description` y `termsText` son richtext (markdown) que se muestran como texto
+ * plano con <IniciativaTexto>: el proyecto no usa v-html.
+ */
+export function mapIniciativa(item) {
+  if (!item) return null
+  return {
+    id: item.id,
+    documentId: item.documentId,
+    name: item.name,
+    slug: item.slug,
+    tagline: item.tagline ?? null,
+    description: item.description ?? null,
+    coverPhoto: item.coverPhoto ? mapMedia(item.coverPhoto) : null,
+    logo: item.logo ? mapMedia(item.logo) : null,
+    cities: (item.cities ?? []).map(c => ({ name: c.name, slug: c.slug })),
+    termsText: item.termsText ?? null,
+    termsVersion: item.termsVersion ?? null,
+    termsUpdatedAt: item.termsUpdatedAt ?? null,
+    partners: (item.partners ?? []).map(p => ({
+      id: p.id,
+      name: p.name,
+      url: p.url ?? null,
+      role: p.role ?? null,
+      logo: p.logo ? mapMedia(p.logo) : null,
+    })),
+    seo: mapSeo(item.seo),
+  }
+}
+
+/** Atractivo turístico (presa, zona arqueológica, mirador...). */
+export function mapAtractivo(item) {
+  if (!item) return null
+  return {
+    id: item.id,
+    documentId: item.documentId,
+    name: item.name,
+    slug: item.slug,
+    summary: item.summary ?? null,
+    description: item.description ?? null,
+    photos: (item.photos ?? []).map(mapMedia).filter(Boolean),
+    city: item.city ? mapCity(item.city) : null,
+    geo: item.geo ?? null,
+    addressText: item.addressText ?? null,
+    mapEmbedUrl: item.mapEmbedUrl ?? null,
+    externalUrl: item.externalUrl ?? null,
   }
 }
