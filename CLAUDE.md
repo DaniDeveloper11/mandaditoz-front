@@ -272,6 +272,11 @@ Piezas: `composables/useInitiatives.js`, `mapIniciativa()`/`mapAtractivo()` en
   `filters[...]`). Las opciones salen de `meta.cities` y `meta.categories`. El total de la
   primera carga decide si se pinta la sección, para que un filtro sin resultados no la borre.
 - **Eventos de la zona**: `queryEventos({ citySlugs: [...] })` acepta varios municipios.
+- **"Qué visitar" es un mapa** (`<IniciativaMapaAtractivos>`, diseño Stitch "Mapa y
+  Experiencias"): Leaflet + OSM con un marcador numerado por atractivo con `geo`, chips por
+  municipio y la ficha del seleccionado al lado, con anterior/siguiente (así un atractivo sin
+  `geo` sigue siendo alcanzable). El contenedor del mapa **no** va en `<ClientOnly>`: su slot
+  se monta un tick después del `onMounted` del padre y el ref llegaría `null`.
 - **Medición para aliados**: al hacer clic en una tarjeta de la iniciativa,
   `recordarOrigenVisita()` (`useBusinessEvents.js`) anota en `sessionStorage` el origen
   (`initiative:conecta-valles`) de ESE negocio, y `track()` lo manda como `source` en sus

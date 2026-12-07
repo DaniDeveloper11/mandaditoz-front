@@ -126,22 +126,26 @@ useHead(() => ({
             <p v-if="ini.cities.length" class="text-white/75 text-sm tracking-wide mt-4">
               {{ ini.cities.map(c => c.name).join(' · ') }}
             </p>
+            <a
+              v-if="ini.description"
+              href="#que-es"
+              class="mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-white text-brand-primary text-sm font-semibold hover:bg-blue-50 transition-colors shadow-sm"
+            >
+              Conoce más sobre {{ ini.name }} <ArrowRight class="w-4 h-4" />
+            </a>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Descripción -->
-    <section v-if="ini.description || ini.termsVersion" class="bg-white px-6 md:px-12 py-16 md:py-20">
-      <div class="max-w-[720px] mx-auto">
-        <IniciativaTexto v-if="ini.description" :texto="ini.description" destacado />
-        <NuxtLink
-          v-if="ini.termsVersion"
-          :to="initiativeTermsUrl(slug)"
-          class="inline-flex items-center gap-2 mt-8 text-brand-primary text-sm font-semibold hover:underline"
-        >
-          <FileText class="w-[18px] h-[18px]" /> Términos y condiciones
-        </NuxtLink>
+    <!-- Qué visitar: mapa + ficha del atractivo -->
+    <section v-if="atractivos.length" class="bg-white px-6 md:px-12 py-16 md:py-20">
+      <div class="max-w-6xl mx-auto">
+        <div class="mb-10">
+          <h2 class="font-display font-black text-3xl md:text-4xl text-brand-text">Qué visitar</h2>
+          <p class="text-brand-azulgris text-base mt-2">Atractivos naturales e históricos de la zona</p>
+        </div>
+        <IniciativaMapaAtractivos :atractivos="atractivos" />
       </div>
     </section>
 
@@ -217,21 +221,8 @@ useHead(() => ({
       </div>
     </section>
 
-    <!-- Atractivos -->
-    <section v-if="atractivos.length" class="bg-white px-6 md:px-12 py-16 md:py-20">
-      <div class="max-w-6xl mx-auto">
-        <div class="mb-10">
-          <h2 class="font-display font-black text-3xl md:text-4xl text-brand-text">Qué visitar</h2>
-          <p class="text-brand-azulgris text-base mt-2">Lugares para conocer en la zona</p>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-          <IniciativaAtractivoCard v-for="a in atractivos" :key="a.documentId" :atractivo="a" />
-        </div>
-      </div>
-    </section>
-
     <!-- Eventos de la zona -->
-    <section v-if="eventos.length" class="bg-slate-50 px-6 md:px-12 py-16 md:py-20">
+    <section v-if="eventos.length" class="bg-white px-6 md:px-12 py-16 md:py-20">
       <div class="max-w-6xl mx-auto">
         <div class="mb-10">
           <h2 class="font-display font-black text-3xl md:text-4xl text-brand-text">Qué pasa en la zona</h2>
@@ -244,7 +235,7 @@ useHead(() => ({
     </section>
 
     <!-- Aliados -->
-    <section v-if="ini.partners.length" class="bg-white px-6 md:px-12 py-16 md:py-20">
+    <section v-if="ini.partners.length" class="bg-slate-50 px-6 md:px-12 py-16 md:py-20">
       <div class="max-w-6xl mx-auto">
         <div class="mb-10">
           <h2 class="font-display font-black text-3xl md:text-4xl text-brand-text">Con el respaldo de</h2>
@@ -259,7 +250,7 @@ useHead(() => ({
             class="group rounded-2xl border border-gray-200 p-6 flex flex-col items-center text-center"
             :class="p.url ? 'hover:border-brand-primary hover:shadow-sm transition-all' : ''"
           >
-            <div class="w-20 h-20 rounded-xl bg-slate-50 p-3 flex items-center justify-center">
+            <div class="w-20 h-20 rounded-xl bg-white p-3 flex items-center justify-center">
               <img v-if="p.logo?.url" :src="p.logo.url" :alt="p.name" class="w-full h-full object-contain" loading="lazy" />
               <Handshake v-else class="w-8 h-8 text-brand-azulgris" />
             </div>
@@ -273,6 +264,21 @@ useHead(() => ({
             <ExternalLink v-if="p.url" class="w-4 h-4 text-brand-azulgris group-hover:text-brand-primary mt-3" />
           </component>
         </div>
+      </div>
+    </section>
+
+    <!-- Acerca de (destino del botón del hero) -->
+    <section v-if="ini.description || ini.termsVersion" id="que-es" class="scroll-mt-24 bg-white px-6 md:px-12 py-16 md:py-20">
+      <div class="max-w-[720px] mx-auto">
+        <h2 v-if="ini.description" class="font-display font-black text-3xl md:text-4xl text-brand-text mb-8">Acerca de {{ ini.name }}</h2>
+        <IniciativaTexto v-if="ini.description" :texto="ini.description" destacado />
+        <NuxtLink
+          v-if="ini.termsVersion"
+          :to="initiativeTermsUrl(slug)"
+          class="inline-flex items-center gap-2 mt-8 text-brand-primary text-sm font-semibold hover:underline"
+        >
+          <FileText class="w-[18px] h-[18px]" /> Términos y condiciones
+        </NuxtLink>
       </div>
     </section>
 
