@@ -645,6 +645,9 @@ const { categorias: categoriaCatalog } = useCategorias({ limit: 30, allDepths: t
       </div>
     </section>
 
+    <!-- Iniciativa de zona (se oculta sola si no está publicada) -->
+    <IniciativaCta slug="conecta-valles" />
+
     <!-- Explorar el directorio -->
     <section id="what-do-you-want" class="bg-brand-bg-dark py-12 px-6 md:px-12">
       <div class="max-w-6xl mx-auto">
