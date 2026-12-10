@@ -318,7 +318,6 @@
     </div>
   </footer>
 
-  <CityPickerModal v-model:open="showWelcome" />
 </template>
 
 <script setup>
@@ -346,7 +345,6 @@ function irACategoria(slug) {
 const logoLight = '/logo-cielo-horizontal.svg'
 const logoDark = '/logo-cielo-horizontal-dark.svg'
 const mobileMenuOpen = ref(false)
-const showWelcome = ref(false)
 // "Instalar la app" sobra si ya se abrió desde el ícono (PWA) o dentro de la app Android
 const appInstalada = ref(false)
 
@@ -355,7 +353,6 @@ onMounted(async () => {
     || window.navigator.standalone === true
     || window.Capacitor?.isNativePlatform?.() === true
   await cityStore.fetchCities()
-  if (!cityStore.isOnboarded) showWelcome.value = true
 })
 
 function handleLogout() {

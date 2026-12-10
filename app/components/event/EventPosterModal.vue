@@ -32,7 +32,6 @@ const STORAGE_KEY = 'evento:modal:visto'
 const MAX_RECORDADOS = 30
 
 const config = useRuntimeConfig()
-const cityStore = useCityStore()
 
 const evento = ref(null)
 const abierto = ref(false)
@@ -71,11 +70,6 @@ function marcarVisto(id) {
 }
 
 onMounted(async () => {
-  // El layout ya abre CityPickerModal cuando el visitante no ha elegido
-  // municipio. Dos modales encimados en la primera visita es peor que retrasar
-  // el cartel a la siguiente página: se salta este cargado completo.
-  if (!cityStore.isOnboarded) return
-
   const res = await $fetch(`${config.public.apiBase}/city-posts`, {
     query: queryEventos({ citySlug: props.citySlug, pasados: false, pagina: 1, porPagina: 1 }),
   }).catch(() => null)

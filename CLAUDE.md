@@ -225,8 +225,9 @@ deshacer sin querer:
 - La marca de visto es `localStorage['evento:modal:visto']`, una **lista de `documentId`**, no
   un booleano — con un booleano, el cartel del año siguiente no lo vería nadie. Se marca al
   abrir, no al cerrar.
-- Se salta el cargado completo si `cityStore.isOnboarded` es falso, para no encimarse con el
-  `CityPickerModal` de bienvenida que abre `layouts/landing.vue` en la primera visita.
+- Ya no hay `CityPickerModal` de bienvenida en `layouts/landing.vue` (se quitó el 2026-12-10):
+  el visitante entra con Etzatlán por defecto y cambia de municipio desde el CitySwitcher.
+  Por eso el cartel ya no espera a `cityStore.isOnboarded`.
 
 ⚠️ **Cuidado al nombrar componentes bajo `components/event/`.** Nuxt solo quita el prefijo de
 carpeta cuando el primer segmento PascalCase del archivo coincide *exacto* con el directorio:
