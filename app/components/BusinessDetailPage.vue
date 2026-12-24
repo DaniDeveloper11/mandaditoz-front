@@ -1030,10 +1030,15 @@ async function onReviewSaved() {
 
       <!-- Tab content -->
       <div class="bg-slate-100 px-6 md:px-12 py-8">
-        <div class="max-w-6xl mx-auto flex flex-col lg:flex-row gap-6 items-start">
+        <!-- En celular es una columna: contenido → contacto → similares. En
+             escritorio, un grid: la tarjeta de contacto ocupa la columna
+             derecha a lo alto de las dos filas y los similares quedan debajo
+             del contenido. La fila 2 es 1fr para absorber el sobrante si el
+             sidebar es más alto, sin abrir hueco entre contenido y similares. -->
+        <div class="max-w-6xl mx-auto flex flex-col gap-6 items-start lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
 
           <!-- Main column -->
-          <div class="flex-1 min-w-0 space-y-5 w-full">
+          <div class="min-w-0 space-y-5 w-full lg:col-start-1 lg:row-start-1">
 
             <template v-if="activeTab === 'informacion'">
 
@@ -1443,14 +1448,10 @@ async function onReviewSaved() {
               </div>
             </template>
 
-            <!-- Misma categoría y municipio. Fuera de las pestañas: es la salida
-                 para quien no encontró aquí lo que buscaba. -->
-            <BusinessSimilares :negocio="negocio" />
-
           </div>
 
           <!-- Sidebar -->
-          <div class="w-full lg:w-80 shrink-0 space-y-4">
+          <div class="w-full shrink-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
 
             <!-- Contact card -->
             <div class="bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100">
@@ -1639,6 +1640,14 @@ async function onReviewSaved() {
               </button>
             </div>
 
+          </div>
+
+          <!-- Misma categoría y municipio. Fuera de las pestañas: es la salida
+               para quien no encontró aquí lo que buscaba. En celular va debajo
+               de la tarjeta de contacto. `empty:hidden` porque el componente no
+               pinta nada con menos de dos resultados y el div vacío sumaría un gap. -->
+          <div class="w-full min-w-0 empty:hidden lg:col-start-1 lg:row-start-2">
+            <BusinessSimilares :negocio="negocio" />
           </div>
         </div>
       </div>
